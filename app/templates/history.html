@@ -1,0 +1,594 @@
+
+{% extends "base.html" %}
+
+{% block title %}Review History | AI Code Review Assistant{% endblock %}
+
+{% block content %}
+
+<style>
+    .history-container {
+        max-width: 1200px;
+        margin: 30px auto;
+        padding: 20px;
+    }
+
+    .history-header {
+        margin-bottom: 25px;
+    }
+
+    .history-header h2 {
+        margin-bottom: 8px;
+    }
+
+    .history-search {
+        width: 100%;
+        max-width: 400px;
+        padding: 11px;
+        margin-bottom: 20px;
+        border: 1px solid #ccc;
+        border-radius: 5px;
+    }
+
+    .table-wrapper {
+        overflow-x: auto;
+    }
+
+    .history-table {
+        width: 100%;
+        border-collapse: collapse;
+        background: white;
+    }
+
+    .history-table th,
+    .history-table td {
+        padding: 13px;
+        border: 1px solid #ddd;
+        text-align: left;
+        vertical-align: middle;
+    }
+
+    .history-table th {
+        background: #f1f5f9;
+    }
+
+    .history-table tr:hover {
+        background: #f8fafc;
+    }
+
+    .history-button {
+        padding: 8px 12px;
+        margin: 3px;
+        border: none;
+        border-radius: 5px;
+        cursor: pointer;
+        color: white;
+        font-size: 13px;
+    }
+
+    .view-button {
+        background: #2563eb;
+    }
+
+    .download-button {
+        background: #16a34a;
+    }
+
+    .history-button:hover {
+        opacity: 0.85;
+    }
+
+    .status-success {
+        color: #15803d;
+        font-weight: bold;
+    }
+
+    .status-failed {
+        color: #dc2626;
+        font-weight: bold;
+    }
+
+    .empty-message {
+        padding: 25px;
+        text-align: center;
+        color: #666;
+    }
+
+    .message {
+        margin: 15px 0;
+        padding: 12px;
+        border-radius: 5px;
+    }
+
+    .error-message {
+        background: #fee2e2;
+        color: #991b1b;
+    }
+
+    .loading-message {
+        color: #555;
+        padding: 15px 0;
+    }
+
+    @media print {
+        .history-search,
+        .history-button {
+            display: none;
+        }
+    }
+</style>
+
+<div class="history-container">
+
+    <div class="history-header">
+        <h2>Review History</h2>
+        <p>View and manage your previous Python code reviews.</p>
+    </div>
+
+    <input
+        type="text"
+        id="history-search"
+        class="history-search"
+        placeholder="Search by Python filename..."
+    >
+
+    <div id="history-message" class="loading-message">
+        Loading review history...
+    </div>
+
+    <div class="table-wrapper">
+
+        <table class="history-table">
+
+            <thead>
+                <tr>
+                    <th>File Name</th>
+                    <th>Review Date</th>
+                    <th>Status</th>
+                    <th>Quality Score</th>
+                    <th>Grade</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+
+            <tbody id="history-table-body">
+
+                <tr>
+                    <td colspan="6" class="empty-message">
+                        Loading reviews...
+                    </td>
+                </tr>
+
+            </tbody>
+
+        </table>
+
+    </div>
+
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+
+    const tableBody =
+        document.getElementById("history-table-body");
+
+    const searchInput =
+        document.getElementById("history-search");
+
+    const messageElement =
+        document.getElementById("history-message");
+
+    let allReviews = [];
+
+    // Get JWT token.
+    function getToken() {
+
+        return (
+            sessionStorage.getItem("access_token") ||
+            sessionStorage.getItem("token")
+        );
+
+    }
+
+    // Display error message.
+    function showError(message) {
+
+        messageElement.textContent = message;
+        messageElement.className = "message error-message";
+
+    }
+
+    // Safely display values.
+    function safeValue(value, fallback = "N/A") {
+
+        if (value === undefined || value === null || value === "") {
+            return fallback;
+        }
+
+        return String(value);
+
+    }
+
+    // Format review date.
+    function formatDate(dateValue) {
+
+        if (!dateValue) {
+            return "N/A";
+        }
+
+        const date = new Date(dateValue);
+
+        if (isNaN(date.getTime())) {
+            return dateValue;
+        }
+
+        return date.toLocaleString();
+
+    }
+
+    // Open detailed report with JWT Authorization.
+    async function openDetailedReport(reportFilename) {
+
+        const token = getToken();
+
+        if (!token) {
+            alert("Login session expired. Please log in again.");
+            return;
+        }
+
+        const reportWindow = window.open("about:blank", "_blank");
+
+        if (!reportWindow) {
+            alert("Please allow pop-ups to open the detailed report.");
+            return;
+        }
+
+        reportWindow.document.write(
+            "<p style='font-family:Arial;padding:20px;'>Loading detailed report...</p>"
+        );
+
+        try {
+
+            const response = await fetch(
+                "/review/report/page/" +
+                encodeURIComponent(reportFilename),
+                {
+                    method: "GET",
+                    headers: {
+                        "Authorization": "Bearer " + token
+                    }
+                }
+            );
+
+            if (!response.ok) {
+
+                let errorMessage = "Unable to open detailed report.";
+
+                try {
+                    const errorData = await response.json();
+                    errorMessage = errorData.msg || errorData.message || errorMessage;
+                } catch (e) {
+                    // Keep default error message.
+                }
+
+                throw new Error(errorMessage);
+            }
+
+            const html = await response.text();
+
+            const blob = new Blob([html], {
+                type: "text/html"
+            });
+
+            const reportUrl = URL.createObjectURL(blob);
+
+            reportWindow.location.href = reportUrl;
+
+        } catch (error) {
+
+            console.error("View report error:", error);
+
+            reportWindow.close();
+
+            alert("Error opening report: " + error.message);
+
+        }
+
+    }
+
+    // Download JSON report.
+    async function downloadReport(reportFilename) {
+
+        const token = getToken();
+
+        if (!token) {
+            alert("Login session expired. Please log in again.");
+            return;
+        }
+
+        try {
+
+            const response = await fetch(
+                "/review/report/download/" +
+                encodeURIComponent(reportFilename),
+                {
+                    method: "GET",
+                    headers: {
+                        "Authorization": "Bearer " + token
+                    }
+                }
+            );
+
+            if (!response.ok) {
+
+                let errorMessage = "Unable to download report.";
+
+                try {
+                    const errorData = await response.json();
+                    errorMessage = errorData.msg || errorData.message || errorMessage;
+                } catch (e) {
+                    // Keep default error message.
+                }
+
+                throw new Error(errorMessage);
+            }
+
+            const blob = await response.blob();
+
+            const downloadUrl = URL.createObjectURL(blob);
+
+            const link = document.createElement("a");
+
+            link.href = downloadUrl;
+            link.download = reportFilename;
+
+            document.body.appendChild(link);
+
+            link.click();
+
+            link.remove();
+
+            URL.revokeObjectURL(downloadUrl);
+
+        } catch (error) {
+
+            console.error("Download report error:", error);
+
+            alert("Download failed: " + error.message);
+
+        }
+
+    }
+
+    // Create table row.
+    function createReviewRow(review) {
+
+        const row = document.createElement("tr");
+
+        const filename = safeValue(
+            review.filename || review.original_filename
+        );
+
+        const reviewDate = formatDate(
+            review.created_at ||
+            review.review_date ||
+            review.generated_at
+        );
+
+        const status = safeValue(review.status, "Completed");
+
+        const scoreData = review.quality_score;
+
+        let score = "N/A";
+        let grade = "N/A";
+
+        if (scoreData && typeof scoreData === "object") {
+
+            score = scoreData.score !== undefined
+                ? scoreData.score + " / 100"
+                : "N/A";
+
+            grade = safeValue(scoreData.grade);
+
+        } else if (typeof scoreData === "number") {
+
+            score = scoreData + " / 100";
+
+        }
+
+        const reportFilename = review.report_filename;
+
+        const filenameCell = document.createElement("td");
+        filenameCell.textContent = filename;
+
+        const dateCell = document.createElement("td");
+        dateCell.textContent = reviewDate;
+
+        const statusCell = document.createElement("td");
+        statusCell.textContent = status;
+
+        if (status.toLowerCase() === "success" ||
+            status.toLowerCase() === "completed") {
+
+            statusCell.className = "status-success";
+
+        } else {
+
+            statusCell.className = "status-failed";
+
+        }
+
+        const scoreCell = document.createElement("td");
+        scoreCell.textContent = score;
+
+        const gradeCell = document.createElement("td");
+        gradeCell.textContent = grade;
+
+        const actionsCell = document.createElement("td");
+
+        if (reportFilename) {
+
+            const viewButton = document.createElement("button");
+
+            viewButton.type = "button";
+            viewButton.className =
+                "history-button view-button";
+
+            viewButton.textContent = "View Report";
+
+            viewButton.addEventListener("click", function () {
+                openDetailedReport(reportFilename);
+            });
+
+            const downloadButton = document.createElement("button");
+
+            downloadButton.type = "button";
+            downloadButton.className =
+                "history-button download-button";
+
+            downloadButton.textContent = "Download Report";
+
+            downloadButton.addEventListener("click", function () {
+                downloadReport(reportFilename);
+            });
+
+            actionsCell.appendChild(viewButton);
+            actionsCell.appendChild(downloadButton);
+
+        } else {
+
+            actionsCell.textContent = "Report unavailable";
+
+        }
+
+        row.appendChild(filenameCell);
+        row.appendChild(dateCell);
+        row.appendChild(statusCell);
+        row.appendChild(scoreCell);
+        row.appendChild(gradeCell);
+        row.appendChild(actionsCell);
+
+        return row;
+
+    }
+
+    // Display reviews in table.
+    function displayReviews(reviews) {
+
+        tableBody.replaceChildren();
+
+        if (!reviews || reviews.length === 0) {
+
+            const row = document.createElement("tr");
+
+            const cell = document.createElement("td");
+
+            cell.colSpan = 6;
+            cell.className = "empty-message";
+            cell.textContent = "No review history found.";
+
+            row.appendChild(cell);
+
+            tableBody.appendChild(row);
+
+            return;
+
+        }
+
+        reviews.forEach(function (review) {
+
+            tableBody.appendChild(
+                createReviewRow(review)
+            );
+
+        });
+
+    }
+
+    // Load review history from Flask API.
+    async function loadReviewHistory() {
+
+        const token = getToken();
+
+        if (!token) {
+
+            showError("Login session not found. Please log in again.");
+
+            return;
+
+        }
+
+        try {
+
+            const response = await fetch(
+                "/review/history",
+                {
+                    method: "GET",
+                    headers: {
+                        "Authorization": "Bearer " + token,
+                        "Content-Type": "application/json"
+                    }
+                }
+            );
+
+            const result = await response.json();
+
+            if (!response.ok || result.success === false) {
+
+                throw new Error(
+                    result.msg ||
+                    result.message ||
+                    "Unable to load review history."
+                );
+
+            }
+
+            allReviews = result.reviews || result.history || [];
+
+            displayReviews(allReviews);
+
+            messageElement.textContent =
+                "Total reviews: " + allReviews.length;
+
+            messageElement.className = "";
+
+        } catch (error) {
+
+            console.error("Review history error:", error);
+
+            showError("Error loading review history: " + error.message);
+
+            tableBody.replaceChildren();
+
+        }
+
+    }
+
+    // Search review history.
+    searchInput.addEventListener("input", function () {
+
+        const searchTerm =
+            searchInput.value.trim().toLowerCase();
+
+        const filteredReviews = allReviews.filter(function (review) {
+
+            const filename = safeValue(
+                review.filename || review.original_filename,
+                ""
+            ).toLowerCase();
+
+            return filename.includes(searchTerm);
+
+        });
+
+        displayReviews(filteredReviews);
+
+    });
+
+    // Start loading history.
+    loadReviewHistory();
+
+});
+</script>
+
+{% endblock %}

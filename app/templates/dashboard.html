@@ -1,0 +1,499 @@
+
+{% extends "base.html" %}
+
+{% block title %}Dashboard | AI Code Review Assistant{% endblock %}
+
+{% block content %}
+
+<div class="dashboard-container">
+
+    <section class="dashboard-header">
+        <h2>Dashboard</h2>
+        <p>Welcome to your AI Code Review Assistant.</p>
+    </section>
+
+    <!-- Review Summary -->
+    <section class="dashboard-section">
+        <h2>Review Summary</h2>
+
+        <div class="stats-grid">
+            <div class="stat-card">
+                <h3>Total Reviews</h3>
+                <p id="total-reviews">0</p>
+            </div>
+
+            <div class="stat-card">
+                <h3>Successful Reviews</h3>
+                <p id="successful-reviews">0</p>
+            </div>
+
+            <div class="stat-card">
+                <h3>Failed Reviews</h3>
+                <p id="failed-reviews">0</p>
+            </div>
+        </div>
+    </section>
+
+    <!-- Code Quality Analytics -->
+    <section class="dashboard-section">
+        <h2>Code Quality Analytics</h2>
+
+        <div class="stats-grid">
+            <div class="stat-card">
+                <h3>Average Quality Score</h3>
+                <p id="average-quality-score">0/100</p>
+            </div>
+
+            <div class="stat-card">
+                <h3>Highest Quality Score</h3>
+                <p id="highest-quality-score">0/100</p>
+            </div>
+
+            <div class="stat-card">
+                <h3>Scored Reviews</h3>
+                <p id="scored-reviews">0</p>
+            </div>
+        </div>
+
+        <div class="analytics-chart">
+            <h3>Grade Distribution</h3>
+            <div id="grade-distribution">
+                No grade information available.
+            </div>
+        </div>
+
+        <div class="analytics-chart">
+            <h3>Recent Quality Scores</h3>
+            <div id="quality-score-chart">
+                No quality score information available.
+            </div>
+        </div>
+
+        <div class="analytics-chart">
+            <h3>Quality Improvement Tracking</h3>
+            <div id="quality-improvement">
+                Complete at least two code reviews to track improvement.
+            </div>
+        </div>
+
+        <!-- New Recommendations Section -->
+        <div class="analytics-chart">
+            <h3>Code Quality Recommendations</h3>
+            <div id="code-quality-recommendations">
+                Loading recommendations...
+            </div>
+        </div>
+    </section>
+
+    <!-- Recent Reviews -->
+    <section class="dashboard-section">
+        <h2>Recent Reviews</h2>
+
+        <div id="recent-reviews">
+            Loading recent reviews...
+        </div>
+
+        <p>
+            <a href="/history">View Review History</a>
+        </p>
+    </section>
+
+    <!-- Upload Python File -->
+    <section class="dashboard-section">
+        <h2>Upload Python File</h2>
+
+        <form id="upload-form" enctype="multipart/form-data">
+            <div class="form-group">
+                <label for="python-file">Select Python File (.py)</label>
+                <input
+                    type="file"
+                    id="python-file"
+                    name="file"
+                    accept=".py"
+                    required
+                >
+            </div>
+
+            <button type="submit">Upload Python File</button>
+
+            <p id="upload-message"></p>
+        </form>
+    </section>
+
+    <!-- Project Features -->
+    <section class="dashboard-section">
+        <h2>Available Features</h2>
+
+        <div class="features-grid">
+
+            <div class="feature-card">
+                <h3>Code Upload</h3>
+                <p>Upload your Python source code for analysis.</p>
+            </div>
+
+            <div class="feature-card">
+                <h3>Static Analysis</h3>
+                <p>Analyze your code using Pylint, Bandit and Radon.</p>
+            </div>
+
+            <div class="feature-card">
+                <h3>AI Review</h3>
+                <p>AI-powered code review integration.</p>
+            </div>
+
+            <div class="feature-card">
+                <h3>Review History</h3>
+                <p>View and download your previous code review reports.</p>
+                <a href="/history">Open Review History</a>
+            </div>
+
+        </div>
+    </section>
+
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+
+    const token = sessionStorage.getItem("access_token");
+
+    if (!token) {
+        window.location.href = "/login";
+        return;
+    }
+
+    const headers = {
+        "Authorization": "Bearer " + token
+    };
+
+    // -----------------------------------
+    // Load Review Summary
+    // -----------------------------------
+
+    fetch("/dashboard/summary", {
+        method: "GET",
+        headers: headers
+    })
+    .then(response => {
+        if (!response.ok) {
+            throw new Error("Unable to load dashboard summary.");
+        }
+        return response.json();
+    })
+    .then(result => {
+
+        const summary = result.summary || result;
+
+        document.getElementById("total-reviews").textContent =
+            summary.total_reviews ?? 0;
+
+        document.getElementById("successful-reviews").textContent =
+            summary.successful_reviews ?? 0;
+
+        document.getElementById("failed-reviews").textContent =
+            summary.failed_reviews ?? 0;
+
+        const recentContainer =
+            document.getElementById("recent-reviews");
+
+        recentContainer.replaceChildren();
+
+        const recentReviews = summary.recent_reviews || [];
+
+        if (recentReviews.length === 0) {
+            recentContainer.textContent = "No reviews available yet.";
+            return;
+        }
+
+        const list = document.createElement("ul");
+
+        recentReviews.forEach(review => {
+
+            const item = document.createElement("li");
+
+            const filename = document.createElement("strong");
+            filename.textContent = review.filename || "Unknown file";
+
+            const status = document.createElement("span");
+            status.textContent = " | Status: " + (review.status || "Unknown");
+
+            const date = document.createElement("span");
+            date.textContent = " | Date: " +
+                (review.created_at || "Not available");
+
+            item.appendChild(filename);
+            item.appendChild(status);
+            item.appendChild(date);
+
+            list.appendChild(item);
+        });
+
+        recentContainer.appendChild(list);
+
+    })
+    .catch(error => {
+        console.error("Dashboard summary error:", error);
+
+        document.getElementById("recent-reviews").textContent =
+            "Unable to load recent reviews.";
+    });
+
+
+    // -----------------------------------
+    // Load Review History and Analytics
+    // -----------------------------------
+
+    fetch("/review/history", {
+        method: "GET",
+        headers: headers
+    })
+    .then(response => {
+        if (!response.ok) {
+            throw new Error("Unable to load review history.");
+        }
+        return response.json();
+    })
+    .then(result => {
+
+        const reviews = Array.isArray(result.reviews)
+            ? result.reviews
+            : (Array.isArray(result.history) ? result.history : []);
+
+        // -----------------------------------
+        // Display Code Quality Recommendations
+        // -----------------------------------
+
+        const recommendationContainer =
+            document.getElementById("code-quality-recommendations");
+
+        recommendationContainer.replaceChildren();
+
+        const latestWithRecommendations = reviews.find(review =>
+            Array.isArray(review.recommendations) &&
+            review.recommendations.length > 0
+        );
+
+        if (!latestWithRecommendations) {
+
+            recommendationContainer.textContent =
+                "No recommendations available yet. Upload and review a Python file first.";
+
+        } else {
+
+            const heading = document.createElement("p");
+
+            heading.textContent =
+                "Recommendations for " +
+                (latestWithRecommendations.filename || "your latest review") +
+                ":";
+
+            recommendationContainer.appendChild(heading);
+
+            const list = document.createElement("ul");
+
+            latestWithRecommendations.recommendations.forEach(
+                recommendation => {
+
+                    const item = document.createElement("li");
+                    item.textContent = recommendation;
+
+                    list.appendChild(item);
+                }
+            );
+
+            recommendationContainer.appendChild(list);
+        }
+
+
+        // -----------------------------------
+        // Calculate Quality Analytics
+        // -----------------------------------
+
+        const scoredReviews = reviews.filter(review =>
+            review.quality_score &&
+            typeof review.quality_score.score === "number"
+        );
+
+        const scores = scoredReviews.map(review =>
+            review.quality_score.score
+        );
+
+        const averageElement =
+            document.getElementById("average-quality-score");
+
+        const highestElement =
+            document.getElementById("highest-quality-score");
+
+        const scoredElement =
+            document.getElementById("scored-reviews");
+
+        if (scores.length === 0) {
+
+            averageElement.textContent = "0/100";
+            highestElement.textContent = "0/100";
+            scoredElement.textContent = "0";
+
+            document.getElementById("grade-distribution").textContent =
+                "No quality grades available.";
+
+            document.getElementById("quality-score-chart").textContent =
+                "No quality scores available.";
+
+            document.getElementById("quality-improvement").textContent =
+                "Complete at least two code reviews to track improvement.";
+
+            return;
+        }
+
+        const average = scores.reduce(
+            (total, score) => total + score, 0
+        ) / scores.length;
+
+        const highest = Math.max(...scores);
+
+        averageElement.textContent = average.toFixed(1) + "/100";
+        highestElement.textContent = highest + "/100";
+        scoredElement.textContent = scores.length;
+
+
+        // -----------------------------------
+        // Grade Distribution
+        // -----------------------------------
+
+        const gradeDistribution = {};
+
+        scoredReviews.forEach(review => {
+
+            const grade =
+                review.quality_score.grade || "Unknown";
+
+            gradeDistribution[grade] =
+                (gradeDistribution[grade] || 0) + 1;
+        });
+
+        const gradeContainer =
+            document.getElementById("grade-distribution");
+
+        gradeContainer.replaceChildren();
+
+        Object.entries(gradeDistribution).forEach(
+            ([grade, count]) => {
+
+                const paragraph = document.createElement("p");
+
+                paragraph.textContent =
+                    grade + ": " + count + " review(s)";
+
+                gradeContainer.appendChild(paragraph);
+            }
+        );
+
+
+        // -----------------------------------
+        // Recent Quality Score Chart
+        // -----------------------------------
+
+        const chartContainer =
+            document.getElementById("quality-score-chart");
+
+        chartContainer.replaceChildren();
+
+        scoredReviews.slice(0, 5).forEach(review => {
+
+            const score = review.quality_score.score;
+
+            const row = document.createElement("div");
+            row.style.marginBottom = "12px";
+
+            const label = document.createElement("p");
+
+            label.textContent =
+                (review.filename || "Python file") +
+                " - " + score + "/100";
+
+            const barBackground = document.createElement("div");
+
+            barBackground.style.width = "100%";
+            barBackground.style.height = "18px";
+            barBackground.style.backgroundColor = "#e5e7eb";
+            barBackground.style.borderRadius = "8px";
+            barBackground.style.overflow = "hidden";
+
+            const bar = document.createElement("div");
+
+            bar.style.width = Math.max(0, Math.min(100, score)) + "%";
+            bar.style.height = "100%";
+            bar.style.backgroundColor = "#2563eb";
+            bar.style.borderRadius = "8px";
+
+            barBackground.appendChild(bar);
+
+            row.appendChild(label);
+            row.appendChild(barBackground);
+
+            chartContainer.appendChild(row);
+        });
+
+
+        // -----------------------------------
+        // Quality Improvement Tracking
+        // -----------------------------------
+
+        const improvementContainer =
+            document.getElementById("quality-improvement");
+
+        if (scoredReviews.length < 2) {
+
+            improvementContainer.textContent =
+                "Complete at least two code reviews to track improvement.";
+
+        } else {
+
+            const latestScore = scoredReviews[0].quality_score.score;
+            const previousScore = scoredReviews[1].quality_score.score;
+
+            const difference = latestScore - previousScore;
+
+            if (difference > 0) {
+
+                improvementContainer.textContent =
+                    "Your code quality improved by " +
+                    difference +
+                    " points compared with your previous review.";
+
+            } else if (difference < 0) {
+
+                improvementContainer.textContent =
+                    "Your code quality decreased by " +
+                    Math.abs(difference) +
+                    " points compared with your previous review.";
+
+            } else {
+
+                improvementContainer.textContent =
+                    "Your code quality score is unchanged from your previous review.";
+            }
+        }
+
+    })
+    .catch(error => {
+
+        console.error("Review analytics error:", error);
+
+        document.getElementById("code-quality-recommendations").textContent =
+            "Unable to load code quality recommendations.";
+
+        document.getElementById("grade-distribution").textContent =
+            "Unable to load grade distribution.";
+
+        document.getElementById("quality-score-chart").textContent =
+            "Unable to load quality scores.";
+
+        document.getElementById("quality-improvement").textContent =
+            "Unable to load quality improvement information.";
+    });
+
+});
+</script>
+
+{% endblock %}

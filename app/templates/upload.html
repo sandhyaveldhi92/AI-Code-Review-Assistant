@@ -1,0 +1,48 @@
+
+{% extends "base.html" %}
+
+{% block title %}Upload Code | AI Code Review Assistant{% endblock %}
+
+{% block content %}
+
+<section class="upload-container">
+    <div class="upload-card">
+
+        <h2>Upload Python Code</h2>
+
+        <p>
+            Upload your Python file to analyze its quality,
+            security and complexity.
+        </p>
+
+        <form id="upload-form" enctype="multipart/form-data">
+
+            <div class="form-group">
+                <label for="python_file">Select Python File</label>
+
+                <input
+                    type="file"
+                    id="python-file"
+                    name="file"
+                    accept=".py"
+                    required
+                >
+            </div>
+
+            <p class="upload-note">
+                Only Python (.py) files are accepted.
+                Maximum file size: 5 MB.
+            </p>
+
+            <button type="submit" class="primary-button">
+                Upload Python File
+            </button>
+
+        </form>
+
+        <div id="upload-message"></div>
+
+    </div>
+</section>
+
+{% endblock %}

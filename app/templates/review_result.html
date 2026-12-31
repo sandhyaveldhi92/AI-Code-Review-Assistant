@@ -1,0 +1,50 @@
+```html
+{% extends "base.html" %}
+
+{% block title %}Review Results | AI Code Review Assistant{% endblock %}
+
+{% block content %}
+
+<section class="review-container">
+
+    <h2>Code Review Results</h2>
+
+    <p>Review your Python code analysis below.</p>
+
+    <div class="review-card">
+        <h3>Overall Code Quality Score</h3>
+        <div class="score-display">
+            <span id="quality-score">--</span>
+            <span>/ 100</span>
+        </div>
+    </div>
+
+    <div class="review-card">
+        <h3>Static Analysis Results</h3>
+        <p id="static-analysis">
+            Static analysis results will appear here.
+        </p>
+    </div>
+
+    <div class="review-card">
+        <h3>Security Analysis</h3>
+        <p id="security-analysis">
+            Security findings will appear here.
+        </p>
+    </div>
+
+    <div class="review-card">
+        <h3>AI Recommendations</h3>
+        <p id="ai-recommendations">
+            AI recommendations will appear here.
+        </p>
+    </div>
+
+    <button id="download-report" class="primary-button">
+        Download Review Report
+    </button>
+
+</section>
+
+{% endblock %}
+```

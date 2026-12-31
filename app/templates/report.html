@@ -1,0 +1,472 @@
+
+{% extends "base.html" %}
+
+{% block title %}Detailed Review Report | AI Code Review Assistant{% endblock %}
+
+{% block content %}
+
+<style>
+    .report-container {
+        max-width: 1150px;
+        margin: 30px auto;
+        padding: 20px;
+    }
+
+    .report-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 15px;
+        margin-bottom: 25px;
+    }
+
+    .report-section {
+        background: #fff;
+        border: 1px solid #ddd;
+        border-radius: 10px;
+        padding: 22px;
+        margin-bottom: 22px;
+        overflow-wrap: anywhere;
+    }
+
+    .report-section h3 {
+        margin-top: 0;
+        margin-bottom: 15px;
+    }
+
+    .report-button {
+        background: #2563eb;
+        color: white;
+        border: none;
+        border-radius: 5px;
+        padding: 11px 18px;
+        cursor: pointer;
+    }
+
+    .report-button:hover {
+        background: #1d4ed8;
+    }
+
+    .score-card {
+        background: #eff6ff;
+        border-radius: 10px;
+        padding: 25px;
+        text-align: center;
+    }
+
+    .score-number {
+        font-size: 42px;
+        font-weight: bold;
+        color: #1d4ed8;
+    }
+
+    .grade-text {
+        font-size: 22px;
+        font-weight: bold;
+        margin-top: 8px;
+    }
+
+    .report-data {
+        background: #f8fafc;
+        border-radius: 6px;
+        padding: 15px;
+        font-family: Consolas, monospace;
+        font-size: 13px;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        max-height: 450px;
+        overflow-y: auto;
+    }
+
+    .recommendation-item {
+        background: #f1f5f9;
+        border-left: 4px solid #2563eb;
+        padding: 13px;
+        border-radius: 5px;
+        margin-bottom: 10px;
+    }
+
+    .loading-message {
+        padding: 15px;
+        color: #555;
+    }
+
+    .error-message {
+        background: #fee2e2;
+        color: #991b1b;
+        padding: 14px;
+        border-radius: 5px;
+    }
+
+    @media print {
+        .report-button,
+        nav,
+        footer {
+            display: none !important;
+        }
+
+        .report-container {
+            max-width: 100%;
+            margin: 0;
+            padding: 0;
+        }
+
+        .report-section {
+            break-inside: avoid;
+        }
+
+        .report-data {
+            max-height: none;
+            overflow: visible;
+        }
+    }
+</style>
+
+<div class="report-container">
+
+    <div class="report-header">
+        <div>
+            <h2>Detailed Code Review Report</h2>
+            <p>Complete Python code analysis and quality assessment.</p>
+        </div>
+
+        <button
+            type="button"
+            class="report-button"
+            id="print-report">
+            Print Report
+        </button>
+    </div>
+
+    <div id="report-information" class="loading-message">
+        Loading detailed report...
+    </div>
+
+    <section class="report-section">
+        <h3>File Information</h3>
+        <div id="file-information" class="report-data">
+            Loading file information...
+        </div>
+    </section>
+
+    <section class="report-section">
+        <h3>Code Quality Score</h3>
+
+        <div class="score-card">
+            <div id="quality-score" class="score-number">--</div>
+            <div id="quality-grade" class="grade-text">
+                Loading grade...
+            </div>
+        </div>
+
+        <h4>Score Details and Deductions</h4>
+        <div id="quality-details" class="report-data">
+            Loading score details...
+        </div>
+    </section>
+
+    <section class="report-section">
+        <h3>Pylint Code Quality Analysis</h3>
+        <div id="pylint-results" class="report-data">
+            Loading Pylint results...
+        </div>
+    </section>
+
+    <section class="report-section">
+        <h3>Bandit Security Analysis</h3>
+        <div id="bandit-results" class="report-data">
+            Loading Bandit results...
+        </div>
+    </section>
+
+    <section class="report-section">
+        <h3>Radon Complexity Analysis</h3>
+        <div id="radon-results" class="report-data">
+            Loading Radon results...
+        </div>
+    </section>
+
+    <section class="report-section">
+        <h3>AI Code Review</h3>
+        <div id="ai-results" class="report-data">
+            Loading AI review...
+        </div>
+    </section>
+
+    <section class="report-section">
+        <h3>Code Quality Recommendations</h3>
+        <div id="recommendations">
+            Loading recommendations...
+        </div>
+    </section>
+
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", async function () {
+
+    const reportFilename = {{ report_filename | tojson }};
+
+    const informationElement =
+        document.getElementById("report-information");
+
+    const printButton =
+        document.getElementById("print-report");
+
+    // Safely display report data.
+    function displayData(elementId, value) {
+
+        const element = document.getElementById(elementId);
+
+        if (!element) {
+            return;
+        }
+
+        if (value === undefined || value === null || value === "") {
+            element.textContent = "No information available.";
+            return;
+        }
+
+        if (typeof value === "object") {
+            element.textContent = JSON.stringify(value, null, 4);
+        } else {
+            element.textContent = String(value);
+        }
+    }
+
+    // Display quality score and grade.
+    function displayQuality(quality) {
+
+        if (!quality || typeof quality !== "object") {
+
+            displayData("quality-score", "Not available");
+            displayData("quality-grade", "Grade unavailable");
+            displayData("quality-details", "No score details available.");
+
+            return;
+        }
+
+        const score = quality.score;
+
+        displayData(
+            "quality-score",
+            score !== undefined && score !== null
+                ? score + " / 100"
+                : "Not available"
+        );
+
+        displayData(
+            "quality-grade",
+            quality.grade || "Grade unavailable"
+        );
+
+        displayData(
+            "quality-details",
+            {
+                deductions: quality.deductions || [],
+                total_deduction: quality.total_deduction
+            }
+        );
+    }
+
+    // Generate recommendations from analysis results.
+    function generateRecommendations(report) {
+
+        const recommendations = [];
+
+        const pylint = report.pylint_analysis || {};
+        const bandit = report.bandit_analysis || {};
+        const radon = report.radon_analysis || {};
+
+        const pylintIssues = Array.isArray(pylint.issues)
+            ? pylint.issues
+            : [];
+
+        const banditIssues = Array.isArray(bandit.issues)
+            ? bandit.issues
+            : [];
+
+        if (pylintIssues.length > 0) {
+
+            recommendations.push(
+                "Fix Pylint warnings and errors. Add module and function docstrings and follow Python coding standards."
+            );
+
+        }
+
+        if (banditIssues.length > 0) {
+
+            recommendations.push(
+                "Review Bandit security findings and fix potential vulnerabilities."
+            );
+
+        }
+
+        const complexityText =
+            JSON.stringify(radon).toLowerCase();
+
+        if (
+            complexityText.includes("complexity") ||
+            complexityText.includes("maintainability")
+        ) {
+
+            recommendations.push(
+                "Review code complexity and improve maintainability by dividing large functions into smaller functions."
+            );
+
+        }
+
+        if (recommendations.length === 0) {
+
+            recommendations.push(
+                "Excellent work! Continue following Python coding standards and security best practices."
+            );
+
+        }
+
+        const container =
+            document.getElementById("recommendations");
+
+        container.replaceChildren();
+
+        recommendations.forEach(function (recommendation) {
+
+            const item = document.createElement("div");
+
+            item.className = "recommendation-item";
+            item.textContent = recommendation;
+
+            container.appendChild(item);
+
+        });
+    }
+
+    // Load detailed report.
+    try {
+
+        const token =
+            sessionStorage.getItem("access_token") ||
+            sessionStorage.getItem("token");
+
+        if (!token) {
+            throw new Error(
+                "Authentication token not found. Please log in again."
+            );
+        }
+
+        if (!reportFilename) {
+            throw new Error("Report filename is missing.");
+        }
+
+        const reportUrl =
+    window.location.origin +
+    "/review/report/view/" +
+    encodeURIComponent(reportFilename);
+
+const response = await fetch(
+    reportUrl,
+    {
+        method: "GET",
+        headers: {
+            "Authorization": "Bearer " + token,
+            "Content-Type": "application/json"
+        }
+    }
+);
+            {
+                method: "GET",
+                headers: {
+                    "Authorization": "Bearer " + token,
+                    "Content-Type": "application/json"
+                }
+            }
+        );
+
+        const report = await response.json();
+
+        if (!response.ok) {
+
+            throw new Error(
+                report.msg ||
+                report.message ||
+                "Unable to load detailed report."
+            );
+
+        }
+
+        if (report.success === false) {
+
+            throw new Error(
+                report.message || "Report loading failed."
+            );
+
+        }
+
+        // File information.
+        displayData("file-information", {
+            filename: report.filename || "Not available",
+            generated_at: report.generated_at || "Not available"
+        });
+
+        // Quality score.
+        displayQuality(report.quality_score);
+
+        // Pylint analysis.
+        displayData(
+            "pylint-results",
+            report.pylint_analysis
+        );
+
+        // Bandit analysis.
+        displayData(
+            "bandit-results",
+            report.bandit_analysis
+        );
+
+        // Radon analysis.
+        displayData(
+            "radon-results",
+            report.radon_analysis
+        );
+
+        // AI review.
+        displayData(
+            "ai-results",
+            report.ai_review
+        );
+
+        // Recommendations.
+        generateRecommendations(report);
+
+        informationElement.textContent =
+            "Detailed report loaded successfully.";
+
+        informationElement.className = "loading-message";
+
+    } catch (error) {
+
+        console.error("Detailed report error:", error);
+
+        informationElement.textContent =
+            "Error: " + error.message;
+
+        informationElement.className = "error-message";
+
+    }
+
+    // Print report.
+    if (printButton) {
+
+        printButton.addEventListener("click", function () {
+
+            window.print();
+
+        });
+
+    }
+
+});
+</script>
+
+{% endblock %}
